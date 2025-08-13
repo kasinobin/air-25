@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>פלטפורמת משחקים מרובה משתתפים</title>
+    
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getDatabase, ref, push, onValue, set, update, remove, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
+        
+        // Firebase config - החלף בשלך
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "your-project.firebaseapp.com", 
+            databaseURL: "https://your-project-default-rtdb.firebaseio.com/",
+            projectId: "your-project-id",
+            storageBucket: "your-project.appspot.com",
+            messagingSenderId: "123456789",
+            appId: "your-app-id"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const database = getDatabase(app);
+        
+        // Make Firebase available globally
+        window.database = database;
+        window.ref = ref;
+        window.push = push;
+        window.onValue = onValue;
+        window.set = set;
+        window.update = update;
+        window.remove = remove;
+        window.serverTimestamp = serverTimestamp;
+    </script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: white;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+
+        @keyframes glow {
+            from { text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+            to { text-shadow: 2px 2px 20px rgba(255,255,255,0.5); }
+        }
+
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(255,255,255,0.2);
+            padding: 10px 20px;
+            border-radius: 20px;
+            color: white;
+            backdrop-filter: blur(10px);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.7; }
+            50% { opacity: 1; }
+            100% { opacity: 0.7; }
+        }
+
+        .room-setup {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 30px;
+            border: 1px solid rgba(255,255,255,0.2);
+            text-align: center;
+            color: white;
+        }
+
+        .games-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        .game-card {
+            background: rgba(255,255,255,0.15);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+        }
+
+        .game-card:hover {
+            transform: translateY(-10px) scale(1.05);
+            background: rgba(255,255,255,0.25);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+
+        .game-icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+            animation: bounce 1s infinite;
+        }
+
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-10px); }
+            60% { transform: translateY(-5px); }
+        }
+
+        .game-area {
+            display: none;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            margin-top: 20px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .poker-table {
+            background: linear-gradient(45deg, #0f4c3a, #1a5f47);
+            border-radius: 50px;
+            padding: 30px;
+            margin: 20px auto;
+            max-width: 800px;
+            min-height: 400px;
+            position: relative;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        .player-seat {
+            position: absolute;
+            width: 120px;
+            height: 80px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+        }
+
+        .player-seat.active {
+            border-color: #4CAF50;
+            box-shadow: 0 0 20px rgba(76, 175, 80, 0.8);
+            animation: activeGlow 1s infinite alternate;
+        }
+
+        @keyframes activeGlow {
+            from { box-shadow: 0 0 20px rgba(76, 175, 80, 0.8); }
+            to { box-shadow: 0 0 30px rgba(76, 175, 80, 1); }
+        }
+
+        .taki-game {
+            text-align: center;
+            padding: 20px;
+        }
+
+        .taki-card {
+            width: 80px;
+            height: 120px;
+            border-radius: 10px;
+            display: inline-block;
+            margin: 5px;
+            text-align: center;
+            line-height: 120px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            font-size: 14px;
+        }
+
+        .taki-card:hover {
+            transform: translateY(-10px) rotate(5deg);
+        }
+
+        .taki-red { background: #FF4444; color: white; }
+        .taki-blue { background: #4444FF; color: white; }
+        .taki-green { background: #44FF44; color: black; }
+        .taki-yellow { background: #FFFF44; color: black; }
+
+        .btn {
+            background: linear-gradient(45deg, #FF6B6B, #4ECDC4);
+            border: none;
+            padding: 12px 25px;
+            border-radius: 25px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            margin: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .players-online {
+            background: rgba(0,0,0,0.3);
+            border-radius: 15px;
+            padding: 15px;
+            margin: 20px 0;
+            color: white;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .chat-area {
+            background: rgba(0,0,0,0.3);
+            border-radius: 15px;
+            padding: 15px;
+            margin-top: 20px;
+            max-height: 200px;
+            overflow-y: auto;
+            color: white;
+        }
+
+        .chat-message {
+            margin: 5px 0;
+            padding: 8px 12px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+            border-right: 3px solid #4CAF50;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        .back-btn {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 20px;
+            color: white;
+            cursor: pointer;
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+        }
+
+        input, select {
+            padding: 15px;
+            border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(255,255,255,0.1);
+            color: white;
+            margin: 10px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #4CAF50;
+            box-shadow: 0 0 15px rgba(76, 175, 80, 0.5);
+        }
+
+        input::placeholder {
+            color: rgba(255,255,255,0.7);
+        }
+
+        .room-code {
+            font-size: 2em;
+            font-weight: bold;
+            background: linear-gradient(45deg, #FF6B6B, #4ECDC4);
+            padding: 20px 30px;
+            border-radius: 15px;
+            margin: 20px 0;
+            letter-spacing: 5px;
+            animation: codeGlow 2s infinite alternate;
+        }
+
+        @keyframes codeGlow {
+            from { box-shadow: 0 0 20px rgba(255,255,255,0.3); }
+            to { box-shadow: 0 0 30px rgba(255,255,255,0.6); }
+        }
+
+        .current-deck {
+            text-align: center;
+            margin: 20px;
+            padding: 20px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+        }
+
+        .game-status {
+            background: rgba(255,255,255,0.2);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px 0;
+            text-align: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .poker-table {
+                max-width: 100%;
+                padding: 20px;
+            }
+            
+            .player-seat {
+                width: 100px;
+                height: 70px;
+                font-size: 0.9em;
+            }
+
+            .taki-card {
+                width: 60px;
+                height: 90px;
+                font-size: 12px;
+                line-height: 90px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="connection-status" id="connectionStatus">
+        🔴 מתחבר...
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>🎮 פלטפורמת משחקים מרובה משתתפים 🎮</h1>
+            <p>משחקים בזמן אמת עם החברים - עכשיו עם Firebase!</p>
+        </div>
+
+        <!-- Room Setup -->
+        <div class="room-setup" id="roomSetup">
+            <h2>🚀 הצטרפות/יצירת חדר</h2>
+            <div style="margin: 20px 0;">
+                <input type="text" id="playerName" placeholder="הכנס את השם שלך" required>
+            </div>
+            
+            <div style="margin: 20px 0;">
+                <button class="btn" onclick="createRoom()">🎯 צור חדר חדש</button>
+                <button class="btn" onclick="showJoinRoom()">🔗 הצטרף לחדר</button>
+            </div>
+
+            <div id="joinRoomDiv" style="display: none; margin: 20px 0;">
+                <input type="text" id="roomCodeInput" placeholder="הכנס קוד חדר" maxlength="6">
+                <button class="btn" onclick="joinRoom()">🚀 הצטרף</button>
+            </div>
+
+            <div id="roomInfo" style="display: none;">
+                <h3>🎯 קוד החדר:</h3>
+                <div class="room-code" id="roomCode"></div>
+                <div style="margin: 20px 0;">
+                    <button class="btn" onclick="shareRoom()">📱 שתף קישור</button>
+                    <button class="btn" onclick="copyRoomCode()">📋 העתק קוד</button>
+                </div>
+                <div class="players-online">
+                    <h4>👥 שחקנים בחדר:</h4>
+                    <div id="playersList"></div>
+                </div>
+                <button class="btn" onclick="startGaming()">🎮 התחל לשחק!</button>
+            </div>
+        </div>
+
+        <!-- Games Grid -->
+        <div class="games-grid" id="gamesGrid" style="display: none;">
+            <div class="game-card" onclick="startPoker()">
+                <div class="game-icon">🃏</div>
+                <h3>פוקר טקסס הולדם</h3>
+                <p>משחק קלפים קלאסי עם מטבעות וירטואליים</p>
+                <div class="players-needed">נדרשים: 2-8 שחקנים</div>
+            </div>
+
+            <div class="game-card" onclick="startTaki()">
+                <div class="game-icon">🎯</div>
+                <h3>טאקי אמיתי!</h3>
+                <p>המשחק הישראלי הפופולרי - עובד בזמן אמת!</p>
+                <div class="players-needed">נדרשים: 2-6 שחקנים</div>
+            </div>
+
+            <div class="game-card" onclick="startQuiz()">
+                <div class="game-icon">🧠</div>
+                <h3>חידון טריוויה</h3>
+                <p>שאלות כלליות ומעניינות</p>
+                <div class="players-needed">נדרשים: 2+ שחקנים</div>
+            </div>
+        </div>
+
+        <!-- Poker Game -->
+        <div class="game-area" id="pokerGame">
+            <button class="back-btn" onclick="backToGames()">← חזור למשחקים</button>
+            <h2 style="color: white; text-align: center;">🃏 פוקר טקסס הולדם 🃏</h2>
+            <div class="poker-table">
+                <div id="communityCards" style="text-align: center; margin: 20px;">
+                    <h4 style="color: white;">קלפי קהילה:</h4>
+                    <div id="flop"></div>
+                </div>
+                <div id="pokerPlayers"></div>
+                <div style="text-align: center; margin-top: 20px;">
+                    <div class="game-status">
+                        <span>הסיבוב: <span id="currentRound">מחכים לשחקנים</span></span>
+                        <span style="margin-right: 30px;">סיר: <span id="pot">0</span> מטבעות</span>
+                    </div>
+                    <button class="btn" id="dealBtn" onclick="dealCards()">🃏 חלק קלפים</button>
+                    <button class="btn" onclick="fold()">❌ Fold</button>
+                    <button class="btn" onclick="call()">✅ Call</button>
+                    <button class="btn" onclick="raise()">⬆️ Raise</button>
+                </div>
+            </div>
+            <div class="chat-area" id="pokerChat"></div>
+        </div>
+
+        <!-- Taki Game -->
+        <div class="game-area" id="takiGame">
+            <button class="back-btn" onclick="backToGames()">← חזור למשחקים</button>
+            <h2 style="color: white; text-align: center;">🎯 טאקי אמיתי! 🎯</h2>
+            
+            <div class="game-status">
+                <div>תור של: <span id="currentPlayer">מחכים להתחלה</span></div>
+                <div>כיוון: <span id="gameDirection">↗️ קדימה</span></div>
+            </div>
+
+            <div class="current-deck">
+                <h4 style="color: white;">קלף עליון:</h4>
+                <div id="topCard" class="taki-card" style="margin: 10px;">התחל משחק</div>
+            </div>
+
+            <div class="taki-game">
+                <h4 style="color: white; margin-bottom: 15px;">הקלפים שלך:</h4>
+                <div id="playerHand" style="margin: 20px 0;"></div>
+                <button class="btn" onclick="drawCard()" id="drawBtn">🃏 משוך קלף</button>
+                <button class="btn" onclick="startTakiGame()" id="startTakiBtn">🎯 התחל טאקי!</button>
+            </div>
+
+            <div class="players-online">
+                <h4>👥 שחקנים ומספר קלפים:</h4>
+                <div id="takiPlayersList"></div>
+            </div>
+
+            <div class="chat-area" id="takiChat"></div>
+        </div>
+
+    </div>
+
+    <script>
+        // Global variables
+        let currentRoom = null;
+        let playerName = '';
+        let playersInRoom = [];
+        let currentGame = null;
+        let gameData = {};
+        let isHost = false;
+        let roomRef = null;
+        let gameRef = null;
+        let playersRef = null;
+
+        // Taki game variables
+        let takiDeck = [];
+        let playerHand = [];
+        let currentTakiPlayer = 0;
+        let gameDirection = 1; // 1 for forward, -1 for backward
+        let topCard = null;
+
+        // Initialize Firebase connection
+        function initializeConnection() {
+            try {
+                if (window.database) {
+                    updateConnectionStatus('🟢 מחובר לשרת!');
+                } else {
+                    throw new Error('Firebase not loaded');
+                }
+            } catch (error) {
+                console.error('Connection error:', error);
+                updateConnectionStatus('🔴 שגיאת חיבור - בדוק את הגדרות Firebase');
+            }
+        }
+
+        function updateConnectionStatus(status) {
+            document.getElementById('connectionStatus').textContent = status;
+        }
+
+        function generateRoomCode() {
+            return Math.random().toString(36).substr(2, 6).toUpperCase();
+        }
+
+        // Create Taki deck
+        function createTakiDeck() {
+            const colors = ['red', 'blue', 'green', 'yellow'];
+            const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+            const specials = ['stop', 'plus', 'direction', 'taki'];
+            
+            let deck = [];
+            
+            // Add number cards (2 of each)
+            colors.forEach(color => {
+                numbers.forEach(number => {
+                    deck.push({type: 'number', color, value: number});
+                    deck.push({type: 'number', color, value: number});
+                });
+                
+                // Add special cards
+                specials.forEach(special => {
+                    deck.push({type: 'special', color, value: special});
+                });
+            });
+
+            // Add super taki and change color
+            for(let i = 0; i < 4; i++) {
+                deck.push({type: 'super', color: 'black', value: 'supertaki'});
+                deck.push({type: 'super', color: 'black', value: 'changecolor'});
+            }
+
+            // Shuffle deck
+            for(let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+
+            return deck;
+        }
+
+        function getCardDisplay(card) {
+            const colorClasses = {
+                'red': 'taki-red',
+                'blue': 'taki-blue', 
+                'green': 'taki-green',
+                'yellow': 'taki-yellow',
+                'black': 'taki-card'
+            };
+
+            const valueDisplay = {
+                'stop': '⛔',
+                'plus': '+',
+                'direction': '🔄',
+                'taki': 'T',
+                'supertaki': '⭐T',
+                'changecolor': '🌈'
+            };
+
+            const displayValue = card.type === 'number' ? card.value : valueDisplay[card.value];
+            return `<div class="taki-card ${colorClasses[card.color]}" onclick="playCard(${JSON.stringify(card).replace(/"/g, '&quot;')})">${displayValue}</div>`;
+        }
+
+        async function createRoom() {
+            const name = document.getElementById('playerName').value.trim();
+            if (!name) {
+                alert('אנא הכנס את השם שלך');
+                return;
+            }
+            
+            if (!window.database) {
+                alert('שגיאה: Firebase לא זמין');
+                return;
+            }
+            
+            playerName = name;
+            currentRoom = generateRoomCode();
+            isHost = true;
+            playersInRoom = [playerName];
+            
+            try {
+                // Create room in Firebase
+                roomRef = window.ref(window.database, `rooms/${currentRoom}`);
+                await window.set(roomRef, {
+                    host: playerName,
+                    created: window.serverTimestamp(),
+                    gameData: {}
+                });
+
+                // Add player
+                playersRef = window.ref(window.database, `rooms/${currentRoom}/players`);
+                await window.set(window.ref(window.database, `rooms/${currentRoom}/players/${playerName}`), {
+                    name: playerName,
+                    joined: window.serverTimestamp(),
+                    online: true
+                });
+
+                document.getElementById('roomCode').textContent = currentRoom;
+                document.getElementById('roomInfo').style.display = 'block';
+                
+                // Listen for player changes
+                setupRoomListeners();
+                updatePlayersList();
+                
+            } catch (error) {
+                console.error('Error creating room:', error);
+                alert('שגיאה ביצירת החדר');
+            }
+        }
+
+        async function joinRoom() {
+            const name = document.getElementById('playerName').value.trim();
+            const roomCode = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+            
+            if (!name || !roomCode) {
+                alert('אנא מלא את כל השדות');
+                return;
+            }
+
+            if (!window.database) {
+                alert('שגיאה: Firebase לא זמין');
+                return;
+            }
+
+            try {
+                playerName = name;
+                currentRoom = roomCode;
+                isHost = false;
+                
+                roomRef = window.ref(window.database, `rooms/${currentRoom}`);
+                
+                // Check if room exists
+                const roomSnapshot = await new Promise((resolve, reject) => {
+                    window.onValue(roomRef, resolve, {onlyOnce: true});
+                });
+
+                if (!roomSnapshot.exists()) {
+                    alert('חדר לא נמצא');
+                    return;
+                }
+
+                // Add player to room
+                await window.set(window.ref(window.database, `rooms/${currentRoom}/players/${playerName}`), {
+                    name: playerName,
+                    joined: window.serverTimestamp(),
+                    online: true
+                });
+
+                document.getElementById('roomCode').textContent = currentRoom;
+                document.getElementById('roomInfo').style.display = 'block';
+                document.getElementById('joinRoomDiv').style.display = 'none';
+                
+                setupRoomListeners();
+                
+            } catch (error) {
+                console.error('Error joining room:', error);
+                alert('שגיאה בהצטרפות לחדר');
+            }
+        }
+
+        function setupRoomListeners() {
+            // Listen for players changes
+            playersRef = window.ref(window.database, `rooms/${currentRoom}/players`);
+            window.onValue(playersRef, (snapshot) => {
+                playersInRoom = [];
+                if (snapshot.exists()) {
+                    snapshot.forEach((childSnapshot) => {
+                        playersInRoom.push(childSnapshot.val().name);
+                    });
+                }
+                updatePlayersList();
+            });
+
+            // Listen for game data changes
+            gameRef = window.ref(window.database, `rooms/${currentRoom}/gameData`);
+            window.onValue(gameRef, (snapshot) => {
+                if (snapshot.exists()) {
+                    gameData = snapshot.val();
+                    updateGameState();
+                }
+            });
+        }
+
+        function updateGameState() {
+            if (currentGame === 'taki' && gameData.taki) {
+                updateTakiGame();
+            }
+        }
+
+        function updateTakiGame() {
+            if (!gameData.taki) return;
+
+            const taki = gameData.taki;
+            
+            // Update current player
+            if (taki.players && taki.currentPlayer !== undefined) {
+                const currentPlayerName = Object.keys(taki.players)[taki.currentPlayer];
+                document.getElementById('currentPlayer').textContent = currentPlayerName;
+            }
+
+            // Update direction
+            document.getElementById('gameDirection').textContent = taki.direction === 1 ? '↗️ קדימה' : '↙️ אחורה';
+
+            // Update top card
+            if (taki.topCard) {
+                document.getElementById('topCard').outerHTML = getCardDisplay(taki.topCard);
+            }
+
+            // Update player's hand
+            if (taki.players && taki.players[playerName]) {
+                playerHand = taki.players[playerName].hand || [];
+                const handDiv = document.getElementById('playerHand');
+                handDiv.innerHTML = playerHand.map(card => getCardDisplay(card)).join('');
+            }
+
+            // Update players list
+            if (taki.players) {
+                const playersListDiv = document.getElementById('takiPlayersList');
+                playersListDiv.innerHTML = Object.entries(taki.players)
+                    .map(([name, data]) => `
+                        <span style="margin: 5px; padding: 5px 10px; background: rgba(255,255,255,0.2); border-radius: 15px; display: inline-block;">
+                            ${name}: ${data.hand ? data.hand.length : 0} קלפים ${name === playerName ? '(אתה)' : ''}
+                        </span>
+                    `).join('');
+            }
+        }
+
+        async function startTakiGame() {
+            if (!isHost) {
+                alert('רק המארח יכול להתחיל את המשחק');
+                return;
+            }
+
+            if (playersInRoom.length < 2) {
+                alert('נדרשים לפחות 2 שחקנים');
+                return;
+            }
+
+            const deck = createTakiDeck();
+            const players = {};
+            
+            // Deal 7 cards to each player
+            playersInRoom.forEach(player => {
+                players[player] = {
+                    hand: deck.splice(0, 7),
+                    name: player
+                };
+            });
+
+            // Set top card
+            const topCard = deck.pop();
+            
+            const takiGameData = {
+                players: players,
+                deck: deck,
+                topCard: topCard,
+                currentPlayer: 0,
+                direction: 1,
+                started: true
+            };
+
+            await window.update(gameRef, { taki: takiGameData });
+            addChatMessage('המשחק התחיל! כל שחקן קיבל 7 קלפים', 'takiChat');
+        }
+
+        async function playCard(card) {
+            if (!gameData.taki || !gameData.taki.started) {
+                alert('המשחק לא התחיל עדיין');
+                return;
+            }
+
+            const currentPlayerIndex = gameData.taki.currentPlayer;
+            const currentPlayerName = Object.keys(gameData.taki.players)[currentPlayerIndex];
+            
+            if (currentPlayerName !== playerName) {
+                alert('לא התור שלך!');
+                return;
+            }
+
+            const topCard = gameData.taki.topCard;
+            
+            // Check if card can be played
+            if (!canPlayCard(card, topCard)) {
+                alert('לא ניתן לשחק את הקלף הזה!');
+                return;
+            }
+
+            // Remove card from player's hand
+            const playerData = gameData.taki.players[playerName];
+            const cardIndex = playerData.hand.findIndex(c => 
+                c.type === card.type && c.color === card.color && c.value === card.value
+            );
+            
+            if (cardIndex === -1) {
+                alert('הקלף לא נמצא ביד שלך!');
+                return;
+            }
+
+            playerData.hand.splice(cardIndex, 1);
+
+            // Update game state
+            let nextPlayer = currentPlayerIndex;
+            let newDirection = gameData.taki.direction;
+            
+            // Handle special cards
+            switch(card.value) {
+                case 'stop':
+                    nextPlayer = (nextPlayer + gameData.taki.direction + Object.keys(gameData.taki.players).length) % Object.keys(gameData.taki.players).length;
+                    break;
+                case 'direction':
+                    newDirection = -newDirection;
+                    break;
+                case 'plus':
+                    // Next player draws 2 cards
+                    const nextPlayerName = Object.keys(gameData.taki.players)[(nextPlayer + newDirection + Object.keys(gameData.taki.players).length) % Object.keys(gameData.taki.players).length];
+                    if (gameData.taki.deck.length >= 2) {
+                        gameData.taki.players[nextPlayerName].hand.push(...gameData.taki.deck.splice(-2));
+                    }
+                    break;
+                case 'taki':
+                    // Player can continue playing same color
+                    nextPlayer = currentPlayerIndex;
+                    addChatMessage(`${playerName} שיחק טאקי! ממשיך לשחק`, 'takiChat');
+                    break;
+                case 'supertaki':
+                    // Player can continue playing any color
+                    nextPlayer = currentPlayerIndex;
+                    addChatMessage(`${playerName} שיחק סופר טאקי! ממשיך לשחק`, 'takiChat');
+                    break;
+            }
+
+            // Move to next player (unless it's a taki)
+            if (card.value !== 'taki' && card.value !== 'supertaki') {
+                nextPlayer = (nextPlayer + newDirection + Object.keys(gameData.taki.players).length) % Object.keys(gameData.taki.players).length;
+            }
+
+            // Check win condition
+            if (playerData.hand.length === 0) {
+                addChatMessage(`🎉 ${playerName} ניצח! המשחק הסתיים! 🎉`, 'takiChat');
+                await window.update(gameRef, { 
+                    taki: { 
+                        ...gameData.taki, 
+                        winner: playerName, 
+                        gameEnded: true 
+                    } 
+                });
+                return;
+            }
+
+            // Update Firebase
+            await window.update(gameRef, {
+                taki: {
+                    ...gameData.taki,
+                    topCard: card,
+                    currentPlayer: nextPlayer,
+                    direction: newDirection,
+                    players: gameData.taki.players
+                }
+            });
+
+            addChatMessage(`${playerName} שיחק ${getCardText(card)}`, 'takiChat');
+        }
+
+        function canPlayCard(card, topCard) {
+            if (!topCard) return true;
+            
+            // Same color or same value
+            if (card.color === topCard.color || card.value === topCard.value) {
+                return true;
+            }
+            
+            // Special black cards can always be played
+            if (card.color === 'black') {
+                return true;
+            }
+            
+            return false;
+        }
+
+        function getCardText(card) {
+            const colorNames = {
+                'red': 'אדום',
+                'blue': 'כחול',
+                'green': 'ירוק',
+                'yellow': 'צהוב',
+                'black': 'שחור'
+            };
+            
+            const valueNames = {
+                'stop': 'עצור',
+                'plus': 'פלוס',
+                'direction': 'כיוון',
+                'taki': 'טאקי',
+                'supertaki': 'סופר טאקי',
+                'changecolor': 'החלף צבע'
+            };
+            
+            const value = card.type === 'number' ? card.value : valueNames[card.value];
+            return `${value} ${colorNames[card.color]}`;
+        }
+
+        async function drawCard() {
+            if (!gameData.taki || !gameData.taki.started) {
+                alert('המשחק לא התחיל עדיין');
+                return;
+            }
+
+            const currentPlayerIndex = gameData.taki.currentPlayer;
+            const currentPlayerName = Object.keys(gameData.taki.players)[currentPlayerIndex];
+            
+            if (currentPlayerName !== playerName) {
+                alert('לא התור שלך!');
+                return;
+            }
+
+            if (gameData.taki.deck.length === 0) {
+                alert('אין עוד קלפים בחפיסה!');
+                return;
+            }
+
+            // Draw card
+            const newCard = gameData.taki.deck.pop();
+            gameData.taki.players[playerName].hand.push(newCard);
+
+            // Move to next player
+            const nextPlayer = (currentPlayerIndex + gameData.taki.direction + Object.keys(gameData.taki.players).length) % Object.keys(gameData.taki.players).length;
+
+            await window.update(gameRef, {
+                taki: {
+                    ...gameData.taki,
+                    currentPlayer: nextPlayer,
+                    players: gameData.taki.players
+                }
+            });
+
+            addChatMessage(`${playerName} משך קלף`, 'takiChat');
+        }
+
+        function updatePlayersList() {
+            const list = document.getElementById('playersList');
+            list.innerHTML = playersInRoom.map((player, i) => 
+                `<span style="margin: 5px; padding: 5px 10px; background: rgba(255,255,255,0.2); border-radius: 15px; display: inline-block;">
+                    ${player} ${player === playerName ? '(אתה)' : ''} ${i === 0 ? '👑' : ''}
+                </span>`
+            ).join('');
+        }
+
+        function shareRoom() {
+            const shareData = {
+                title: 'הצטרף למשחקים!',
+                text: `הצטרף אליי למשחקים בקוד חדר: ${currentRoom}`,
+                url: window.location.href + '?room=' + currentRoom
+            };
+
+            if (navigator.share) {
+                navigator.share(shareData);
+            } else {
+                // Fallback for browsers that don't support Web Share API
+                const shareText = `הצטרף אליי למשחקים!\nקוד חדר: ${currentRoom}\nקישור: ${shareData.url}`;
+                navigator.clipboard.writeText(shareText).then(() => {
+                    alert('פרטי החדר הועתקו!');
+                });
+            }
+        }
+
+        function copyRoomCode() {
+            navigator.clipboard.writeText(currentRoom).then(() => {
+                alert('קוד החדר הועתק!');
+            });
+        }
+
+        function showJoinRoom() {
+            document.getElementById('joinRoomDiv').style.display = 'block';
+        }
+
+        function startGaming() {
+            document.getElementById('roomSetup').style.display = 'none';
+            document.getElementById('gamesGrid').style.display = 'grid';
+        }
+
+        function startPoker() {
+            if (playersInRoom.length < 2) {
+                alert('נדרשים לפחות 2 שחקנים לפוקר');
+                return;
+            }
+            currentGame = 'poker';
+            hideAllGames();
+            document.getElementById('pokerGame').style.display = 'block';
+            setupPokerGame();
+        }
+
+        function startTaki() {
+            if (playersInRoom.length < 2) {
+                alert('נדרשים לפחות 2 שחקנים לטאקי');
+                return;
+            }
+            currentGame = 'taki';
+            hideAllGames();
+            document.getElementById('takiGame').style.display = 'block';
+        }
+
+        function startQuiz() {
+            if (playersInRoom.length < 2) {
+                alert('נדרשים לפחות 2 שחקנים לחידון');
+                return;
+            }
+            alert('חידון - בפיתוח! בקרוב...');
+        }
+
+        function hideAllGames() {
+            document.querySelectorAll('.game-area').forEach(area => {
+                area.style.display = 'none';
+            });
+        }
+
+        function backToGames() {
+            hideAllGames();
+            document.getElementById('gamesGrid').style.display = 'grid';
+            currentGame = null;
+        }
+
+        function setupPokerGame() {
+            const playersDiv = document.getElementById('pokerPlayers');
+            playersDiv.innerHTML = '';
+            
+            const positions = [
+                {top: '10px', left: '50%', transform: 'translateX(-50%)'},
+                {top: '50%', right: '10px', transform: 'translateY(-50%)'},
+                {bottom: '10px', left: '50%', transform: 'translateX(-50%)'},
+                {top: '50%', left: '10px', transform: 'translateY(-50%)'},
+                {top: '25%', right: '25%'},
+                {bottom: '25%', right: '25%'},
+                {bottom: '25%', left: '25%'},
+                {top: '25%', left: '25%'}
+            ];
+
+            playersInRoom.forEach((player, i) => {
+                const seat = document.createElement('div');
+                seat.className = 'player-seat';
+                if (player === playerName) seat.classList.add('active');
+                seat.style.cssText = Object.entries(positions[i % 8]).map(([k,v]) => `${k}:${v}`).join(';');
+                seat.innerHTML = `<div>${player}</div><div>1000 מטבעות</div>`;
+                playersDiv.appendChild(seat);
+            });
+
+            document.getElementById('currentRound').textContent = 'מחכים להתחלה';
+        }
+
+        async function dealCards() {
+            if (!isHost) {
+                addChatMessage('רק המארח יכול לחלק קלפים', 'pokerChat');
+                return;
+            }
+
+            const suits = ['♠', '♥', '♦', '♣'];
+            const values = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+            
+            document.getElementById('currentRound').textContent = 'חלוקת קלפים';
+            document.getElementById('flop').innerHTML = 'קלפים יחולקו בקרוב...';
+            
+            setTimeout(async () => {
+                const flop = [];
+                for(let i = 0; i < 3; i++) {
+                    const suit = suits[Math.floor(Math.random() * 4)];
+                    const value = values[Math.floor(Math.random() * 13)];
+                    flop.push(`<span style="background: white; color: ${suit === '♥' || suit === '♦' ? 'red' : 'black'}; padding: 10px; margin: 5px; border-radius: 5px; display: inline-block;">${value}${suit}</span>`);
+                }
+                document.getElementById('flop').innerHTML = flop.join('');
+                document.getElementById('currentRound').textContent = 'Flop';
+                
+                // Update Firebase with poker data
+                await window.update(gameRef, {
+                    poker: {
+                        flop: flop,
+                        round: 'Flop',
+                        timestamp: window.serverTimestamp()
+                    }
+                });
+                
+                addChatMessage('קלפי הקהילה חולקו!', 'pokerChat');
+            }, 1000);
+        }
+
+        async function fold() {
+            addChatMessage(`${playerName} עשה Fold`, 'pokerChat');
+        }
+
+        async function call() {
+            addChatMessage(`${playerName} עשה Call`, 'pokerChat');
+        }
+
+        async function raise() {
+            addChatMessage(`${playerName} עשה Raise`, 'pokerChat');
+        }
+
+        function addChatMessage(message, chatId) {
+            const chat = document.getElementById(chatId);
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'chat-message';
+            messageDiv.innerHTML = `<small>${new Date().toLocaleTimeString('he-IL')}</small><br>${message}`;
+            chat.appendChild(messageDiv);
+            chat.scrollTop = chat.scrollHeight;
+
+            // Also save to Firebase
+            if (roomRef) {
+                const chatRef = window.ref(window.database, `rooms/${currentRoom}/chat`);
+                window.push(chatRef, {
+                    message: message,
+                    timestamp: window.serverTimestamp(),
+                    game: chatId.replace('Chat', '')
+                });
+            }
+        }
+
+        // Initialize app
+        setTimeout(() => {
+            initializeConnection();
+        }, 1000);
+
+        // Check for room code in URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomFromUrl = urlParams.get('room');
+        if (roomFromUrl) {
+            document.getElementById('roomCodeInput').value = roomFromUrl;
+            showJoinRoom();
+        }
+
+        // Handle page unload - mark player as offline
+        window.addEventListener('beforeunload', () => {
+            if (currentRoom && playerName && window.database) {
+                window.set(window.ref(window.database, `rooms/${currentRoom}/players/${playerName}/online`), false);
+            }
+        });
+    </script>
+</body>
+</html>
